@@ -11,6 +11,7 @@ class BPETokenizer:
         self.merges = []
         self.special_characters = list(string.punctuation)
         self.end_of_word = '/w'
+        self.unknown = "<unk>" # Token voor tekens die niet in de trainingstekst voorkomen
 
     def __len__(self):
         return len(self.vocab)
@@ -39,7 +40,9 @@ class BPETokenizer:
     def fit(self, corpus, max_tokens, min_freq):
         corpus = self._prepare(corpus)
 
-        vocab = sorted({c for w in corpus for c in w}) + [self.end_of_word]
+        # Het unknown-token staat vanaf het begin in het vocabulaire, zodat het een vast
+        # nummer krijgt. Het telt mee voor max_tokens, net als de losse tekens en '/w'.
+        vocab = sorted({c for w in corpus for c in w}) + [self.end_of_word, self.unknown]
         word_splits = collections.Counter(tuple(w) + (self.end_of_word,) for w in corpus)
 
         # --- helper functies
@@ -150,7 +153,26 @@ class BPETokenizer:
             for symbool in symbolen:
                 alle_tokens.append(symbool)
 
-        return alle_tokens
+        # De casus vraagt tokens als getallen.
+
+        # Het nummer van een token is zijn positie in self.vocab. Een teken dat niet in de trainingstekst stond, staat niet in het
+        # vocabulaire en krijgt daarom het nummer van het unknown-token.
+        token_naar_id = {token: i for i, token in enumerate(self.vocab)}
+        onbekend_id = token_naar_id[self.unknown]
+        return [token_naar_id.get(token, onbekend_id) for token in alle_tokens]
+
+    def decode(self, tokens):
+        """Zet een lijst token-ID's terug om in tekst.
+
+        Elk ID is de positie van het token in self.vocab. De tokens worden aan elkaar
+        geplakt en elke einde-woord-markering wordt een spatie. De tekst is niet precies
+        gelijk aan het origineel, omdat _prepare regeleinden weggooit en leestekens als
+        losse woorden behandelt. Daardoor komt er een spatie voor elk leesteken.
+        """
+        # int() is nodig omdat read_tokens elke regel als string inleest
+        stukjes = [self.vocab[int(token)] for token in tokens]
+        tekst = "".join(stukjes)
+        return tekst.replace(self.end_of_word, " ").strip()
 
     def save(self, output):
         data = {
@@ -174,4 +196,5 @@ def read_tokens(path):
 def write_tokens(path, tokens):
     with open(path, 'w', encoding='utf-8') as f:
         for token in tokens:
-            f.write(token + '\n')
+            # Tokens zijn nu getallen en write() accepteert alleen tekst
+            f.write(str(token) + '\n')
