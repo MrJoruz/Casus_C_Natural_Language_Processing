@@ -13,57 +13,34 @@ class BPETokenizer:
         self.end_of_word = '/w'
 
     def __len__(self):
-        return len(self.merges)
+        return len(self.vocab)
 
     def _prepare(self, text):
         """Bereidt de tekst voor o.b.v. de meegegeven params bij __init__"""
         if self.lowercase:
             text = text.lower()
         if self.punctuation == "strip":
-            text = " ".join(c for c in text if c.isalnum())
-        if self.remove_special_char:
-            for i in self.special_characters:
-                text = text.replace(i, "")
-
-        text.split()
-        return text
+            text = re.sub(r"[^\w\s]", " ", text)
+            return text.split()
+        # "keep": elk leesteken wordt een eigen 'woord', zodat het nooit met letters samengevoegd wordt
+        return re.findall(r"\w+|[^\w\s]", text)
 
     @classmethod
-    def load(cls, encoding):
-        return read_tokens(encoding)
+    def load(cls, path):
+        with open(path, "rb") as f:
+            data = pickle.load(f)
+        tok = cls(lowercase=data["lowercase"], punctuation=data["punctuation"])
+        tok.end_of_word = data["end_of_word"]
+        tok.merges = data["merges"]
+        tok.vocab = data["vocab"]
+        return tok
 
 
     def fit(self, corpus, max_tokens, min_freq):
         corpus = self._prepare(corpus)
 
-        vocab = set()
-        for doc in corpus:
-            for char in doc:
-                vocab.add(char)
-        vocab = list(vocab)
-        vocab.sort()
-
-        vocab.append(self.end_of_word)
-
-        word_splits = {}
-        for doc in corpus:
-            # Splits by " " char
-            words = doc.split(' ')
-
-            for word in words:
-                char_list = list(word) + [self.end_of_word]
-
-                word_tuple = tuple(char_list)
-
-                if word_tuple not in word_splits:
-                    word_splits[word_tuple] = 0
-                word_splits[word_tuple] += 1
-
-        # print(corpus[:100])
-        # print(vocab)
-        # top_25 = sorted(word_splits.items(), key=lambda x: x[1], reverse=True)[:25]
-        # print('\n')
-        # print(top_25)
+        vocab = sorted({c for w in corpus for c in w}) + [self.end_of_word]
+        word_splits = collections.Counter(tuple(w) + (self.end_of_word,) for w in corpus)
 
         # --- helper functies
 
@@ -78,10 +55,6 @@ class BPETokenizer:
                     pair_counts[pair] += freq
 
             return pair_counts
-
-        # pair_counts_dict = get_pair_stats(word_splits)
-        # top_25 = sorted(pair_counts_dict.items(), key=lambda x: x[1], reverse=True)[:25]
-        # print(top_25)
 
         def merge_pair(pair_to_merge, splits):
             new_splits = {}
@@ -106,46 +79,99 @@ class BPETokenizer:
                 new_splits[tuple(new_symbols)] = freq
             return new_splits
 
-
         # --- BPE merging loop
 
-        merges = {}
-        current_splits = word_splits.copy()
-
-        for i in range(max_tokens): # max_tokens is vocab_size in tokenize
+        merges = []
+        current_splits = dict(word_splits)
+        for _ in range(max_tokens - len(vocab)): # Max tokens is vocab_size in tokenize.py
             pair_stats = get_pair_stats(current_splits)
-
             if not pair_stats:
                 break
 
-            # Beste pair vinden
             best_pair = max(pair_stats, key=pair_stats.get)
-
-            if pair_stats[best_pair] < min_freq: # min_freq in tokenize
+            if pair_stats[best_pair] < min_freq:
                 break
 
-            # Merge van de beste pair in een nieuwe token
             current_splits = merge_pair(best_pair, current_splits)
-            new_token = best_pair[0] + best_pair[1]
+            vocab.append(best_pair[0] + best_pair[1])
+            merges.append(best_pair)
 
-            vocab.append(new_token)
-
-            merges[best_pair] = new_token
-
-        self.merges = merges
+        self.merges = merges  # een lijst, de volgorde is nodig bij encode
+        self.vocab = vocab
 
     def encode(self, corpus):
-        pass
+        corpus = self._prepare(corpus)
+
+        # Maakt een opzoektabel. Hoe eerder de merge is geleerd hoe eerder ie moet worden samengevoegd
+        rang_van_paar = {}
+        for pos in range(len(self.merges)):
+            paar = self.merges[pos]
+            rang_van_paar[paar] = pos
+
+        alle_tokens = []
+
+        for woord in corpus:
+            symbolen = list(woord)
+            symbolen.append(self.end_of_word)
+
+            while True:
+                beste_rang = None
+                beste_index = None
+
+                for i in range(len(symbolen) - 1):
+                    paar = (symbolen[i], symbolen[i+1])
+
+                    if paar in rang_van_paar:
+                        rang = rang_van_paar[paar]
+
+                        if beste_rang is None or rang < beste_rang:
+                            beste_rang = rang
+                            beste_index = i
+
+                # Geen enkel bekend paar gevonden
+                if beste_index is None:
+                    break # Klaar met dit woord
+
+                # Voeg het gevonden paar samen tot symbool
+                nieuwe_symbolen = []
+                i = 0
+                while i < len(symbolen):
+                    if i == beste_index:
+                        samengevoegd = symbolen[i] + symbolen[i + 1]
+                        nieuwe_symbolen.append(samengevoegd)
+                        i += 2  # sla het tweede deel van het paar over
+                    else:
+                        nieuwe_symbolen.append(symbolen[i])
+                        i += 1
+
+                symbolen = nieuwe_symbolen
+
+            # Voeg de tokens van dit woord toe aan het totaal
+            for symbool in symbolen:
+                alle_tokens.append(symbool)
+
+        return alle_tokens
 
     def save(self, output):
-        with open(output, 'wb') as f:
-            pickle.dump(self.merges, f)
+        data = {
+            "lowercase": self.lowercase,
+            "punctuation": self.punctuation,
+            "end_of_word": self.end_of_word,
+            "merges": self.merges,
+            "vocab": self.vocab,
+        }
+        with open(output, "wb") as f:
+            pickle.dump(data, f)
 
 def read_tokens(path):
-    with open(path, 'rb') as f:
-        dict = pickle.load(f)
-    return dict
+    tokens = []
+    with open(path, "r", encoding='utf-8') as f:
+        for regel in f:
+            token = regel.rstrip('\n')
+            tokens.append(token)
+        return tokens
 
-
-def write_tokens(param, tokens):
-    return None
+def write_tokens(path, tokens):
+    with open(path, 'w', encoding='utf-8') as f:
+        for token in tokens:
+            f.write(token + '\n')

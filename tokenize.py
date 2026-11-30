@@ -126,8 +126,9 @@ def main(argv=None):
         if args.encode:
             for path in args.inputs:
                 tokens = tokenizer.encode(path.read_text(encoding="utf-8"))
-                nlp.write_tokens(path.with_suffix(".tok"), tokens)
-                log(f"{path}: {len(tokens)} tokens -> {path.with_suffix('.tok')}")
+                output_path = Path("output/tokenize") / path.with_suffix(".tok").name
+                nlp.write_tokens(output_path, tokens)
+                log(f"{path}: {len(tokens)} tokens -> {output_path}")
 
     elif args.command == "encode":
         tokenizer = nlp.BPETokenizer.load(args.encoding)
