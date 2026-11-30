@@ -117,7 +117,10 @@ def main(argv=None):
         tokenizer = nlp.BPETokenizer(lowercase=args.lowercase,
                                      punctuation=args.punctuation)
         tokenizer.fit(text, max_tokens=args.vocab_size, min_freq=args.min_freq)
-        output = args.output or args.inputs[0].with_suffix(".enc")
+
+        output = args.output or Path("output/tokenize") / args.inputs[0].with_suffix(".enc").name
+        output.parent.mkdir(parents=True, exist_ok=True)
+
         tokenizer.save(output)
         log(f"{len(tokenizer)} tokens geleerd -> {output}")
         if args.encode:
@@ -130,7 +133,10 @@ def main(argv=None):
         tokenizer = nlp.BPETokenizer.load(args.encoding)
         for path in args.inputs:
             tokens = tokenizer.encode(path.read_text(encoding="utf-8"))
-            output = args.output or path.with_suffix(".tok")
+
+            output = args.output or Path("output/encode") / args.inputs[0].with_suffix(".tok").name
+            output.parent.mkdir(parents=True, exist_ok=True)
+
             nlp.write_tokens(output, tokens)
             log(f"{path}: {len(tokens)} tokens -> {output}")
 
@@ -138,7 +144,10 @@ def main(argv=None):
         tokenizer = nlp.BPETokenizer.load(args.encoding)
         for path in args.inputs:
             text = tokenizer.decode(nlp.read_tokens(path))
-            output = args.output or path.with_suffix(".txt")
+
+            output = args.output or Path("output/decode") / path.with_suffix(".txt").name
+            output.parent.mkdir(parents=True, exist_ok=True)
+
             if output.resolve() == path.resolve():
                 output = path.with_suffix(".decoded.txt")
             output.write_text(text, encoding="utf-8")
