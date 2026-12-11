@@ -87,7 +87,7 @@ class BPETokenizer:
 
         merges = []
         current_splits = dict(word_splits)
-        for _ in range(max_tokens - len(vocab)): # Max tokens is vocab_size in tokenize.py
+        for _ in range(max_tokens - len(vocab)): # Max tokens is vocab_size in tokenize_bpe.py
             pair_stats = get_pair_stats(current_splits)
             if not pair_stats:
                 break
