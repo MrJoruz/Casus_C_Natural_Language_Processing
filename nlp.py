@@ -282,14 +282,16 @@ def tf_idf(documenten, vocab_size):
 
 ## embedding deel
 def cbow_data(tokens, n, vocab_size):
-    X = []
+    from scipy.sparse import lil_matrix  # sparse matrix, want bijna alle waarden zijn 0 en dat scheelt veel geheugen
+
+    X = lil_matrix((len(tokens) - 2 * n, vocab_size))
     y = []
     # Invoer is de multi-hot van n tokens links en rechts, uitvoer is het middelste token
     for i in range(n, len(tokens) - n):
-        context = tokens[i - n:i] + tokens[i + 1:i + n + 1]
-        X.append(multihot(context, vocab_size))
+        for token in tokens[i - n:i] + tokens[i + 1:i + n + 1]:
+            X[i - n, token] = 1
         y.append(tokens[i])
-    return X, y
+    return X.tocsr(), y
 
 
 def train_embeddings(tokens, n=2, hidden=50, max_iter=200, seed=None):
