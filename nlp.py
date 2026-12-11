@@ -1,3 +1,4 @@
+import random
 import re
 import string
 import collections
@@ -198,3 +199,49 @@ def write_tokens(path, tokens):
         for token in tokens:
             # Tokens zijn nu getallen en write() accepteert alleen tekst
             f.write(str(token) + '\n')
+
+## ngram deel
+class NGramModel:
+
+    def __init__(self, n=3):
+        self.n = n
+        self.counts = {}
+
+    def fit(self, tokens):
+        # Sliding door de tokens
+        for i in range(len(tokens)):
+            token = tokens[i]
+
+            # Ook de kortere contexten tellen (n-1 tot en met 0 tokens), die zijn nodig voor backoff
+            for k in range(self.n):
+                if i - k < 0:
+                    break  # aan het begin zijn er nog geen k tokens voor dit token
+                context = tuple(tokens[i - k:i])
+
+                # Bijhouden hoe vaak token na deze context komt
+                if context not in self.counts:
+                    self.counts[context] = {}
+                self.counts[context][token] = self.counts[context].get(token, 0) + 1
+
+    def next_token(self, previous_tokens):
+        # begint met de laatste n-1 tokens. Is die context nooit gezien, probeer dan een token minder.
+        # Bij 0 tokens context is er altijd een antwoord (gewoon hoe vaak elk token voorkomt).
+        for k in range(self.n - 1, -1, -1):
+            context = tuple(previous_tokens[len(previous_tokens) - k:])  # de laatste k tokens
+            if context in self.counts:
+                followers = self.counts[context]
+                total = sum(followers.values())
+
+                # Kans per token is telling(context + token) / telling(context)
+                probabilities = [count / total for count in followers.values()]
+                return random.choices(list(followers), weights=probabilities)[0]
+
+    def sample(self, length):
+        # Een context van n-1 tokens die in de trainingsdata voorkwam
+        starts = [context for context in self.counts if len(context) == self.n - 1]
+        output = list(random.choice(starts))
+
+        # Steeds een nieuw token trekken op basis van de vorige tokens
+        while len(output) < length:
+            output.append(self.next_token(output))
+        return output[:length]  # het begin kan langer zijn dan length als length < n-1

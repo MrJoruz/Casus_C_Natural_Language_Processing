@@ -29,7 +29,7 @@ def parse_args(argv=None):
                         help="toon voortgang en statistieken op stderr")
     sub = parser.add_subparsers(dest="command", metavar="<commando>", required=True)
 
-    # --- train ------------------------------------------------------------
+    # train
     train = sub.add_parser(
         "train",
         help="leer een byte-pair encoding uit een of meer tekstbestanden",
