@@ -3,6 +3,7 @@ import re
 import string
 import collections
 import pickle
+import math
 
 class BPETokenizer:
     def __init__(self, lowercase=False, punctuation="keep", remove_special_char=True):
@@ -245,3 +246,81 @@ class NGramModel:
         while len(output) < length:
             output.append(self.next_token(output))
         return output[:length]  # het begin kan langer zijn dan length als length < n-1
+
+
+## bag-of-words deel
+def multihot(document, vocab_size):
+    aanwezig = set(document)  # set zoekt sneller op dan een lijst
+    return [1 if token in aanwezig else 0 for token in range(vocab_size)]
+
+
+def count(document, vocab_size):
+    telling = collections.Counter(document)
+    return [telling[token] for token in range(vocab_size)]
+
+
+def frequency(document, vocab_size):
+    return [aantal / len(document) for aantal in count(document, vocab_size)]
+
+
+def tf_idf(documenten, vocab_size):
+    N = len(documenten)
+
+    # In hoeveel documenten elk token voorkomt, set() telt een token maar één keer per document
+    df = collections.Counter()
+    for document in documenten:
+        df.update(set(document))
+
+    idf = [math.log(N / df[token]) if df[token] else 0 for token in range(vocab_size)]  # 0 als het token nergens voorkomt
+
+    vectoren = []
+    for document in documenten:
+        tf = frequency(document, vocab_size)
+        vectoren.append([tf[token] * idf[token] for token in range(vocab_size)])
+    return vectoren
+
+
+## embedding deel
+def cbow_data(tokens, n, vocab_size):
+    X = []
+    y = []
+    # Invoer is de multi-hot van n tokens links en rechts, uitvoer is het middelste token
+    for i in range(n, len(tokens) - n):
+        context = tokens[i - n:i] + tokens[i + 1:i + n + 1]
+        X.append(multihot(context, vocab_size))
+        y.append(tokens[i])
+    return X, y
+
+
+def train_embeddings(tokens, n=2, hidden=50, max_iter=200, seed=None):
+    from sklearn.neural_network import MLPClassifier  # hier importeren, anders laden tokenize en ngram ook sklearn
+
+    vocab_size = max(tokens) + 1
+    X, y = cbow_data(tokens, n, vocab_size)
+
+    # (hidden,) is één verborgen laag, identity maakt die lineair zoals bij word2vec
+    model = MLPClassifier(hidden_layer_sizes=(hidden,), activation="identity",
+                          max_iter=max_iter, random_state=seed)
+    model.fit(X, y)
+
+    # coefs_[1] zijn de gewichten van verborgen laag naar uitvoer, elke kolom is de embedding van één token
+    uitvoer_gewichten = model.coefs_[1]
+    return {token: uitvoer_gewichten[:, kolom] for kolom, token in enumerate(model.classes_)}
+
+
+def write_embeddings(path, embeddings, tokenizer=None):
+    # Per regel token-ID, tekst van het token en de vector, gescheiden door tabs
+    with open(path, "w", encoding="utf-8") as f:
+        for token, vector in sorted(embeddings.items()):
+            tekst = tokenizer.vocab[token] if tokenizer else ""
+            getallen = " ".join(f"{waarde:.5f}" for waarde in vector)
+            f.write(f"{token}\t{tekst}\t{getallen}\n")
+
+
+def read_embeddings(path):
+    embeddings = {}
+    with open(path, encoding="utf-8") as f:
+        for regel in f:
+            token, tekst, getallen = regel.rstrip("\n").split("\t")
+            embeddings[int(token)] = (tekst, [float(g) for g in getallen.split()])
+    return embeddings
