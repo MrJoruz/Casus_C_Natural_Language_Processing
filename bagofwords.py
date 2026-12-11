@@ -15,6 +15,9 @@ import argparse
 import sys
 from pathlib import Path
 import datetime
+from zoneinfo import ZoneInfo
+import math
+from collections import Counter
 
 import nlp
 
@@ -24,7 +27,6 @@ import nlp
 DEFAULT_VOCAB_SIZE = 1000
 DEFAULT_MIN_FREQ = 2
 DEFAULT_PUNCTUATION = "keep"
-
 
 def parse_args(argv=None):
     """Bouw de command-line interface, lees de argumenten in en controleer ze."""
@@ -110,22 +112,75 @@ def parse_args(argv=None):
 
     return args
 
+def multihot(tokens, vocab):
+    for documenten in tokens.values():  # Kanker of niet kanker bestand
+        for document in documenten: # pubmed abstract
+            vector = []
+
+            for word in vocab:
+                if word in document:
+                    vector.append(1)
+                else:
+                    vector.append(0)
+
+            # print(vector) # Zou dit alleen aanroepen met n lage vocab size haha
+    return
+
+def count(tokens, vocab):
+    for documenten in tokens.values():
+        for document in documenten:
+            vector = []
+
+            for word in vocab:
+                count = document.count(word)
+                vector.append(count)
+
+            # print(vector) # Idem als bij multihot
+
+def frequency(tokens, vocab):
+    for documenten in tokens.values():
+        for document in documenten:
+            vector = []
+
+            for word in vocab:
+                count = document.count(word)
+                frequency = count / len(document)
+                vector.append(round(frequency, 3))
+
+            print(vector)
+
+def tf_idf(tokens, vocab):
+    documenten = [document for documenten in tokens.values() for document in documenten]
+    N = len(documenten)
+
+    df = Counter()
+    for document in documenten:
+        df.update(set(document))
+
+    idf = {word: math.log(N / df[word]) for word in vocab}
+
+    vectoren = []
+    for document in documenten:
+        telling = Counter(document)
+        n_d = len(document)
+        vectoren.append([round(telling[word] / n_d * idf[word], 3) for word in vocab])
+
+    for vector in vectoren:
+        print(vector)
 
 def read_documents(path):
     """Lees een .txt-bestand in als lijst documenten: een per niet-lege regel."""
     with open(path, encoding="utf-8") as f:
         return [regel.strip() for regel in f if regel.strip()]
 
-
 def main(argv=None):
     args = parse_args(argv)
 
     def log(message):
         if args.verbose:
-            timestamp = datetime.datetime.now().astimezone().strftime("%Y-%m-%d %H:%M:%S %Z")
-            message = f"[{timestamp} {message}"
+            timestamp = datetime.datetime.now(ZoneInfo("Europe/Amsterdam")).strftime("%Y-%m-%d %H:%M:%S %Z")
+            message = f"[{timestamp}] {message}"
             print(message, file=sys.stderr)
-
 
     # Alle documenten per bestand inlezen; de volgorde van args.inputs blijft behouden
     documents = {path: read_documents(path) for path in args.inputs}
@@ -149,6 +204,24 @@ def main(argv=None):
     # Elk document apart omzetten in token-ID's (encode werkt per document)
     tokens = {path: [tokenizer.encode(doc) for doc in docs]
               for path, docs in documents.items()}
+
+    vocabulary = sorted(set(
+        word
+        for documenten in tokens.values()
+        for document in documenten
+        for word in document
+    ))
+
+    if args.type == 'multihot':
+        multihot(tokens, vocabulary)
+    elif args.type == 'count':
+        count(tokens, vocabulary)
+    elif args.type == 'frequency':
+        frequency(tokens, vocabulary)
+    elif args.type == 'tfidf':
+        tf_idf(tokens, vocabulary)
+
+
 
     # --- bag-of-words -------------------------------------------------------
     # TODO: hier de vectoren berekenen met args.type (multihot/count/frequency/tfidf).

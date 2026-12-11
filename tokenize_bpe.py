@@ -11,6 +11,7 @@ Voorbeelden:
 import argparse
 import sys
 from pathlib import Path
+import datetime
 
 import nlp
 
@@ -109,6 +110,8 @@ def main(argv=None):
 
     def log(message):
         if args.verbose:
+            timestamp = datetime.datetime.now().astimezone().strftime("%Y-%m-%d %H:%M:%S %Z")
+            message = f"[{timestamp} {message}"
             print(message, file=sys.stderr)
 
     if args.command == "train":
