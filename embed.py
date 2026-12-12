@@ -2,10 +2,12 @@
 """Embeddings leren met een CBOW-model (les 4, casus NLP).
 
 Voorbeeld
-    embed output/tokenize/kanker_nl.tok -n 2 -H 50 -e output/tokenize/kanker_nl.enc
+    embed output/tokenize/kanker_nl.tok -n 2 -H 50 -e output/encode/kanker_nl.enc
 """
 
 import argparse
+import datetime
+import sys
 from pathlib import Path
 
 import nlp
@@ -17,6 +19,8 @@ def parse_args():
         description="Train een CBOW embedding model op een .tok-bestand en schrijf "
                     "per token de embedding vector naar een .emb-bestand (.tok -> .emb).",
     )
+    parser.add_argument("-v", "--verbose", action="store_true",
+                        help="toon voortgang en statistieken op stderr")
     parser.add_argument("input", type=Path, metavar="TOK",
                         help="tokenbestand om het model op te trainen")
     parser.add_argument("-n", type=int, default=2,
@@ -31,7 +35,7 @@ def parse_args():
     parser.add_argument("-i", "--max-iter", type=int, default=200,
                         help="maximaal aantal trainingsrondes (standaard %(default)s)")
     parser.add_argument("-o", "--output", type=Path,
-                        help="uitvoerbestand (standaard <invoer>.emb naast het invoerbestand)")
+                        help="uitvoerbestand (standaard output/embed/<invoer>.emb)")
     parser.add_argument("-s", "--seed", type=int,
                         help="seed voor herhaalbare resultaten")
     return parser.parse_args()
@@ -39,6 +43,12 @@ def parse_args():
 
 def main():
     args = parse_args()
+
+    def log(message):
+        if args.verbose:
+            timestamp = datetime.datetime.now().astimezone().strftime("%Y-%m-%d %H:%M:%S %Z")
+            message = f"[{timestamp}] {message}"
+            print(message, file=sys.stderr)
 
     # read_tokens leest elke regel als tekst, het model heeft getallen nodig
     tokens = [int(token) for token in nlp.read_tokens(args.input)]
@@ -49,9 +59,10 @@ def main():
     # Met -e kan de tekst van elk token erbij geschreven worden, wat het .emb-bestand leesbaar maakt
     tokenizer = nlp.BPETokenizer.load(args.encoding) if args.encoding else None
 
-    output = args.output or args.input.with_suffix(".emb")
+    output = args.output or Path("output/embed") / args.input.with_suffix(".emb").name
+    output.parent.mkdir(parents=True, exist_ok=True)
     nlp.write_embeddings(output, embeddings, tokenizer)
-    print(f"{len(embeddings)} embeddings van lengte {args.hidden} -> {output}")
+    log(f"{len(embeddings)} embeddings van lengte {args.hidden} -> {output}")
 
 
 if __name__ == "__main__":

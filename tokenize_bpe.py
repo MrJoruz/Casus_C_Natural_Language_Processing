@@ -41,7 +41,7 @@ def parse_args(argv=None):
     train.add_argument("inputs", nargs="+", type=Path, metavar="TXT",
                        help="tekstbestand(en) om de encoding uit te leren")
     train.add_argument("-o", "--output", type=Path, metavar="ENC",
-                       help="uitvoerbestand (standaard: output/tokenize/<eerste invoer>.enc)")
+                       help="uitvoerbestand (standaard: output/encode/<eerste invoer>.enc)")
     train.add_argument("-n", "--vocab-size", type=int, default=1000, metavar="N",
                        help="maximaal aantal verschillende tokens (standaard: %(default)s)")
     train.add_argument("-m", "--min-freq", type=int, default=2, metavar="K",
@@ -70,7 +70,7 @@ def parse_args(argv=None):
                         help="byte-pair encoding (.enc)")
     encode.add_argument("-o", "--output", type=Path, metavar="TOK",
                         help="uitvoerbestand; alleen bij precies een invoer "
-                             "(standaard: output/encode/<invoer>.tok)")
+                             "(standaard: output/tokenize/<invoer>.tok)")
 
     # decode
     decode = sub.add_parser(
@@ -111,7 +111,7 @@ def main(argv=None):
     def log(message):
         if args.verbose:
             timestamp = datetime.datetime.now().astimezone().strftime("%Y-%m-%d %H:%M:%S %Z")
-            message = f"[{timestamp} {message}"
+            message = f"[{timestamp}] {message}"
             print(message, file=sys.stderr)
 
     if args.command == "train":
@@ -120,7 +120,7 @@ def main(argv=None):
                                      punctuation=args.punctuation)
         tokenizer.fit(text, max_tokens=args.vocab_size, min_freq=args.min_freq)
 
-        output = args.output or Path("output/tokenize") / args.inputs[0].with_suffix(".enc").name
+        output = args.output or Path("output/encode") / args.inputs[0].with_suffix(".enc").name
         output.parent.mkdir(parents=True, exist_ok=True)
 
         tokenizer.save(output)
@@ -130,7 +130,7 @@ def main(argv=None):
                 tokens = tokenizer.encode(path.read_text(encoding="utf-8"))
                 output_path = Path("output/tokenize") / path.with_suffix(".tok").name
                 # De map bestaat niet altijd, want hij wordt hierboven alleen aangemaakt als
-                # de .enc zonder -o naar output/tokenize gaat. Zonder deze regel crasht
+                # de .enc zonder -o naar output/encode gaat. Zonder deze regel crasht
                 # write_tokens dan met een FileNotFoundError.
                 output_path.parent.mkdir(parents=True, exist_ok=True)
                 nlp.write_tokens(output_path, tokens)
@@ -144,7 +144,7 @@ def main(argv=None):
             # Elk invoerbestand krijgt een eigen uitvoernaam op basis van path. Eerst stond
             # hier args.inputs[0], waardoor alle bestanden naar dezelfde .tok schreven en
             # alleen het laatste overbleef.
-            output = args.output or Path("output/encode") / path.with_suffix(".tok").name
+            output = args.output or Path("output/tokenize") / path.with_suffix(".tok").name
             output.parent.mkdir(parents=True, exist_ok=True)
 
             nlp.write_tokens(output, tokens)

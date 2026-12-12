@@ -42,7 +42,7 @@ def parse_args():
                              "of TF-IDF (standaard %(default)s)")
     parser.add_argument("-o", "--output", type=Path, metavar="BOW",
                         help="uitvoerbestand, alleen bij precies een invoer "
-                             "(standaard <invoer>.bow naast het invoerbestand)")
+                             "(standaard output/bow/<invoer>.bow)")
 
     # --- tokenisatie ----------------------------------------------------------
     tok = parser.add_argument_group(
@@ -113,8 +113,8 @@ def main():
         tokenizer.fit(alle_tekst, max_tokens=args.vocab_size, min_freq=args.min_freq)
         log(f"{len(tokenizer)} tokens geleerd uit alle invoer")
         if args.save_encoding:
+            args.save_encoding.parent.mkdir(parents=True, exist_ok=True)
             tokenizer.save(args.save_encoding)
-            log(f"encoding opgeslagen -> {args.save_encoding}")
 
     # Elk document apart omzetten in token-ID's (encode werkt per document)
     tokens = {path: [tokenizer.encode(doc) for doc in docs]
@@ -149,7 +149,9 @@ def main():
                     for path, documenten in tokens.items()}
 
     for path in args.inputs:
-        output = args.output or path.with_suffix(".bow")
+        output = args.output or Path("output/bow") / path.with_suffix(".bow").name
+        output.parent.mkdir(parents=True, exist_ok=True)
+
         write_vectors(output, vectoren[path])
         log(f"{path}: {len(tokens[path])} documenten -> {output}")
 
